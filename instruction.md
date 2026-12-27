@@ -1,24 +1,36 @@
-# ttyd Web Terminal с сохранением сессии
+# ttyd + FileBrowser: Веб-интерфейсы для CLI-утилит и файловой системы
 
-Веб-терминал на базе [ttyd](https://github.com/tsl0922/ttyd) для запуска CLI-утилит в браузере с гарантированным сохранением сессии. Процесс не перезапускается при обновлении страницы или переподключении клиента.
+Комплексное решение для удаленного управления Linux-сервером через веб-браузер:
+- **ttyd** — веб-терминал для запуска CLI-утилит с сохранением сессии
+- **FileBrowser** — веб-файловый менеджер с загрузкой/скачиванием и редактированием файлов
 
 ## 🚀 Особенности
 
+### ttyd (веб-терминал)
 - ✅ Запуск любой CLI-утилиты через веб-браузер
 - ✅ **Сохранение сессии** при обновлении страницы (процесс работает в фоне через `tmux`)
 - ✅ Автоматический запуск и восстановление через `systemd`
 - ✅ Поддержка архитектур ARM64 (aarch64) и x86_64
 - ✅ Встроенная поддержка базовой HTTP-аутентификации
 
+### FileBrowser (файловый менеджер)
+- ✅ Полный доступ к файловой системе через веб-интерфейс
+- ✅ Загрузка и скачивание файлов
+- ✅ Встроенный редактор текстовых файлов
+- ✅ Управление пользователями и правами доступа
+- ✅ Просмотр изображений, видео и документов
+
 ## 📋 Требования
 
 - ОС: Linux (протестировано на Debian/Ubuntu/Kali)
 - Права: `root` или доступ через `sudo`
-- Установленные пакеты: `git`, `build-essential`, `tmux`
+- Установленные пакеты: `git`, `build-essential`, `tmux`, `curl`
 
 ---
 
 ## ⚙️ Установка и настройка
+
+## Часть 1: ttyd (веб-терминал)
 
 ### Шаг 1: Установка зависимостей для сборки
 
@@ -56,7 +68,7 @@ ttyd --version
 chmod +x /root/wifit3-linux-arm64
 ```
 
-### Шаг 4: Создание systemd-сервиса
+### Шаг 4: Создание systemd-сервиса для ttyd
 
 Создаем единый сервис, который сначала запускает утилиту в фоновой сессии `tmux`, а затем подключает к ней `ttyd`.
 
@@ -90,7 +102,7 @@ EOF
 ```
 > **⚠️ Важно:** Замените `/root/wifit3-linux-arm64` в строке `ExecStartPre` на реальный путь к вашей утилите или скрипту.
 
-### Шаг 5: Активация и запуск сервиса
+### Шаг 5: Активация и запуск сервиса ttyd
 
 Примените изменения в systemd и запустите сервис:
 
@@ -107,16 +119,109 @@ systemctl status ttyd
 
 ---
 
+## Часть 2: FileBrowser (файловый менеджер)
+
+### Шаг 1: Установка FileBrowser
+
+Установите FileBrowser одной командой (официальный скрипт):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/filebrowser/get/master/get.sh | bash
+```
+
+Проверьте установку:
+```bash
+filebrowser version
+```
+
+### Шаг 2: Создание конфигурации и базы данных
+
+Создайте необходимые директории и инициализируйте базу данных:
+
+```bash
+mkdir -p /etc/filebrowser /var/log
+
+# Создаем конфигурационный файл
+cat > /etc/filebrowser/config.json << 'EOF'
+{
+  "port": 8081,
+  "address": "0.0.0.0",
+  "root": "/",
+  "database": "/etc/filebrowser/filebrowser.db",
+  "log": "/var/log/filebrowser.log"
+}
+EOF
+
+# Инициализируем базу данных
+filebrowser -c /etc/filebrowser/config.json config init
+```
+
+### Шаг 3: Создание администратора
+
+Создайте пользователя с правами администратора (замените `SuperPassword123` на ваш надежный пароль):
+
+```bash
+filebrowser -c /etc/filebrowser/config.json users add admin SuperPassword123 --perm.admin
+```
+
+**Данные для входа:**
+- **Адрес:** `http://<IP_ВАШЕГО_СЕРВЕРА>:8081`
+- **Логин:** `admin`
+- **Пароль:** `SuperPassword123` (или тот, который вы указали)
+
+### Шаг 4: Создание systemd-сервиса для FileBrowser
+
+```bash
+cat > /etc/systemd/system/filebrowser.service << 'EOF'
+[Unit]
+Description=File Browser
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/filebrowser -c /etc/filebrowser/config.json
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+```
+
+### Шаг 5: Активация и запуск сервиса FileBrowser
+
+```bash
+systemctl daemon-reload
+systemctl enable filebrowser
+systemctl start filebrowser
+```
+
+Проверьте статус:
+```bash
+systemctl status filebrowser
+```
+
+---
+
 ## 💻 Использование
 
 ### Доступ через браузер
-Откройте в браузере адрес:
+
+**ttyd (веб-терминал):**
 ```text
 http://<IP_ВАШЕГО_СЕРВЕРА>:8080
 ```
 Попробуйте обновить страницу (F5) несколько раз. Утилита **не должна** перезапускаться, а интерфейс мгновенно подключится к текущему состоянию процесса.
 
-### Управление сервисом
+**FileBrowser (файловый менеджер):**
+```text
+http://<IP_ВАШЕГО_СЕРВЕРА>:8081
+```
+Войдите с логином и паролем, указанными при создании пользователя.
+
+### Управление сервисами
+
+**ttyd:**
 ```bash
 # Перезапустить (утилита также перезапустится)
 systemctl restart ttyd
@@ -131,7 +236,36 @@ journalctl -u ttyd -f
 journalctl -u ttyd -n 50 --no-pager
 ```
 
-### Прямой доступ к сессии через SSH
+**FileBrowser:**
+```bash
+# Перезапустить
+systemctl restart filebrowser
+
+# Остановить
+systemctl stop filebrowser
+
+# Посмотреть логи
+journalctl -u filebrowser -f
+```
+
+### Управление пользователями FileBrowser
+
+```bash
+# Сменить пароль
+filebrowser -c /etc/filebrowser/config.json users update admin НовыйПароль
+
+# Добавить нового пользователя (без прав админа)
+filebrowser -c /etc/filebrowser/config.json users add user1 Password123
+
+# Удалить пользователя
+filebrowser -c /etc/filebrowser/config.json users delete user1
+
+# Список всех пользователей
+filebrowser -c /etc/filebrowser/config.json users ls
+```
+
+### Прямой доступ к сессии tmux через SSH
+
 Если нужно подключиться к той же сессии напрямую из терминала (без браузера):
 ```bash
 tmux attach -t cli_session
@@ -142,9 +276,10 @@ tmux attach -t cli_session
 
 ## 🔒 Настройка безопасности
 
-По умолчанию терминал открыт для всех в сети без пароля. Настоятельно рекомендуется ограничить доступ.
+По умолчанию оба сервиса открыты для всех в сети. Настоятельно рекомендуется ограничить доступ.
 
-### Вариант 1: Добавление логина и пароля (Рекомендуется)
+### Вариант 1: Добавление логина и пароля для ttyd (Рекомендуется)
+
 Отредактируйте файл сервиса:
 ```bash
 nano /etc/systemd/system/ttyd.service
@@ -160,17 +295,22 @@ systemctl restart ttyd
 ```
 
 ### Вариант 2: Ограничение доступа по IP (через iptables)
+
 Если доступ нужен только из вашей локальной сети (например, `192.168.77.0/24`):
 
 ```bash
 # Установить пакет для сохранения правил
 apt install -y iptables-persistent
 
-# Разрешить доступ к порту 8080 только из локальной подсети
+# Разрешить доступ к порту 8080 (ttyd) только из локальной подсети
 iptables -I INPUT -p tcp --dport 8080 -s 192.168.77.0/24 -j ACCEPT
 
-# Запретить доступ к порту 8080 отовсюду остальным
+# Разрешить доступ к порту 8081 (FileBrowser) только из локальной подсети
+iptables -I INPUT -p tcp --dport 8081 -s 192.168.77.0/24 -j ACCEPT
+
+# Запретить доступ к обоим портам отовсюду остальным
 iptables -I INPUT -p tcp --dport 8080 -j DROP
+iptables -I INPUT -p tcp --dport 8081 -j DROP
 
 # Сохранить правила
 netfilter-persistent save
@@ -181,10 +321,17 @@ netfilter-persistent save
 
 ## 🔧 Как это работает (Архитектура)
 
+### ttyd + tmux
 1. **`tmux`** создает фоновую сессию (`cli_session`) с вашей утилитой при старте сервиса (`ExecStartPre`).
 2. **`ttyd`** запускает веб-сервер и подключается к этой *уже существующей* сессии `tmux` (`ExecStart`).
 3. При обновлении страницы в браузере или разрыве соединения `ttyd` просто отключается, но `tmux` продолжает работать в фоне.
 4. Параметр `KillMode=process` гарантирует, что при остановке сервиса `systemd` убивает только процесс `ttyd`, оставляя `tmux` и вашу утилиту нетронутыми (до явного рестарта).
+
+### FileBrowser
+1. **FileBrowser** запускает легковесный веб-сервер на порту 8081.
+2. Предоставляет полный доступ к файловой системе (или указанной директории в `root`).
+3. Поддерживает многопользовательский режим с разграничением прав доступа.
+4. Все настройки и пользователи хранятся в SQLite базе данных (`/etc/filebrowser/filebrowser.db`).
 
 ---
 
@@ -193,10 +340,13 @@ netfilter-persistent save
 | Проблема | Решение |
 | :--- | :--- |
 | **ttyd не запускается** | Проверьте логи: `journalctl -u ttyd -n 50 --no-pager` |
-| **Не могу вводить команды в браузере** | Убедитесь, что в `ExecStart` присутствует флаг `--writable` |
+| **Не могу вводить команды в браузере (ttyd)** | Убедитесь, что в `ExecStart` присутствует флаг `--writable` |
 | **Утилита завершается сразу после старта** | Проверьте права: `chmod +x /путь/к/утилите`. Убедитесь, что утилита не требует интерактивного ввода *до* своего основного цикла. |
 | **Ошибка "command not found" для tmux** | Установите tmux: `apt install -y tmux` и проверьте путь: `which tmux` |
 | **Сборка cmake падает с ошибкой "Could NOT find ..."** | Установите недостающую библиотеку: `apt install zlib1g-dev libuv1-dev libwebsockets-dev libjson-c-dev libssl-dev` |
+| **FileBrowser не запускается** | Проверьте логи: `journalctl -u filebrowser -n 50 --no-pager` |
+| **Ошибка "timeout" при создании пользователя FileBrowser** | Убедитесь, что FileBrowser не запущен: `systemctl stop filebrowser && pkill filebrowser`. Пересоздайте базу: `rm /etc/filebrowser/filebrowser.db && filebrowser -c /etc/filebrowser/config.json config init` |
+| **Не могу войти в FileBrowser** | Проверьте, что пользователь создан: `filebrowser -c /etc/filebrowser/config.json users ls`. Сбросьте пароль: `filebrowser -c /etc/filebrowser/config.json users update admin НовыйПароль` |
 
 ---
 
@@ -204,6 +354,19 @@ netfilter-persistent save
 
 - Данная инструкция предоставляется "как есть" (MIT).
 - Оригинальный проект [ttyd](https://github.com/tsl0922/ttyd) распространяется под лицензией MIT.
+- Оригинальный проект [FileBrowser](https://github.com/filebrowser/filebrowser) распространяется под лицензией Apache 2.0.
 - [Документация tmux](https://github.com/tmux/tmux/wiki)
+- [Документация FileBrowser](https://filebrowser.org/)
 
-> 💡 **Совет:** Если вы используете этот репозиторий для своего проекта, не забудьте заменить `/root/wifit3-linux-arm64` на путь к вашему исполняемому файлу в файле `ttyd.service`.
+---
+
+## 📝 Итоговая структура
+
+После установки у вас будут доступны два веб-интерфейса:
+
+| Сервис | Порт | Назначение |
+| :--- | :--- | :--- |
+| **ttyd** | 8080 | Веб-терминал для запуска CLI-утилит |
+| **FileBrowser** | 8081 | Веб-файловый менеджер |
+
+> 💡 **Совет:** Если вы используете этот репозиторий для своего проекта, не забудьте заменить `/root/wifit3-linux-arm64` на путь к вашему исполняемому файлу в файле `ttyd.service`, а также изменить пароли по умолчанию в FileBrowser.
